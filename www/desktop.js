@@ -1,69 +1,230 @@
 import { registerPlugin } from '@capacitor/core';
 
+const AppBridge = registerPlugin('AppBridge');
+
+const desktop = document.getElementById('desktop');
 const windows = document.getElementById('windows');
 const startMenu = document.getElementById('start-menu');
 const taskItems = document.getElementById('task-items');
-
-document.getElementById('desktop').style.display = 'block';
-startMenu.classList.add('hidden');
+const search = document.getElementById('search');
+const pinned = document.querySelector('.pinned');
+const androidApps = document.getElementById('android-apps');
 
 let zIndex = 200;
 let windowCount = 0;
+let installedApps = [];
+let loadingApps = false;
 
-const apps = {
+const builtInApps = {
   explorer: {
     name: 'File Explorer',
+    icon: '📁',
     content: `
       <h2>File Explorer</h2>
       <p>WIN11 GAMING FILE MANAGER</p>
-      <p>Android Storage</p>
-      <button onclick="alert('Integrasi penyimpanan Android menyusul')">Internal Storage</button>
-      <button onclick="alert('Integrasi folder Download menyusul')">Downloads</button>
+      <p>Akses penyimpanan Android akan diintegrasikan melalui Storage Access Framework.</p>
+      <p>Fitur pembacaan folder belum aktif pada versi ini.</p>
     `
   },
   settings: {
     name: 'Settings',
+    icon: '⚙️',
     content: `
-      <h2>Settings</h2>
-      <p>Personalization</p>
-      <button onclick="document.body.style.filter='brightness(.7)'">Dark Mode</button>
-      <button onclick="document.body.style.filter='none'">Normal Mode</button>
+      <h2>Personalization</h2>
+      <p>Pilih tema desktop:</p>
+      <button data-theme-choice="dark">Dark Theme</button>
+      <button data-theme-choice="light">Light Theme</button>
+      <button data-theme-choice="default">Default Theme</button>
+      <p>Pengaturan tema disimpan otomatis.</p>
     `
   },
   terminal: {
     name: 'Terminal',
+    icon: '⌨️',
     content: `
       <h2>WIN11 Terminal</h2>
       <p>WIN11 GAMING DESKTOP</p>
-      <p>System initialized.</p>
+      <p>Terminal Android belum terhubung ke shell native.</p>
     `
   },
   about: {
     name: 'Gaming Hub',
+    icon: '🎮',
     content: `
       <h2>Gaming Hub</h2>
-      <p>Welcome to WIN11 Gaming Desktop</p>
+      <p>WIN11 GAMING DESKTOP</p>
       <p>Creator: Dodi Ardiansyah</p>
+      <p>Game launcher dan optimasi gaming akan dikembangkan berikutnya.</p>
     `
   }
 };
 
+function readFavorites() {
+  try {
+    const value = JSON.parse(localStorage.getItem('win11_favorites') || '[]');
+    return new Set(Array.isArray(value) ? value : []);
+  } catch {
+    return new Set();
+  }
+}
+
+const favorites = readFavorites();
+
+function saveFavorites() {
+  localStorage.setItem('win11_favorites', JSON.stringify([...favorites]));
+}
+
+function applyTheme(theme) {
+  const allowed = ['dark', 'light', 'default'];
+  if (!allowed.includes(theme)) theme = 'dark';
+
+  document.body.dataset.theme = theme;
+  localStorage.setItem('win11_theme', theme);
+}
+
+applyTheme(localStorage.getItem('win11_theme') || 'dark');
+
+function getAllApps() {
+  const builtins = Object.entries(builtInApps).map(([id, app]) => ({
+    id: 'builtin:' + id,
+    type: 'builtin',
+    key: id,
+    name: app.name,
+    icon: app.icon
+  }));
+
+  const android = installedApps.map(app => ({
+    id: 'android:' + app.packageName,
+    type: 'android',
+    key: app.packageName,
+    name: app.name,
+    icon: '📱'
+  }));
+
+  return [...builtins, ...android];
+}
+
+function createAppButton(app) {
+  const wrapper = document.createElement('div');
+  wrapper.className = 'app-entry';
+
+  const open = document.createElement('button');
+  open.className = 'app-open';
+  open.textContent = app.icon + ' ' + app.name;
+  open.title = app.name;
+
+  open.addEventListener('click', () => {
+    if (app.type === 'builtin') {
+      openApp(app.key);
+    } else {
+      launchAndroidApp(app.key);
+    }
+  });
+
+  const star = document.createElement('button');
+  star.className = 'app-favorite';
+  star.textContent = favorites.has(app.id) ? '★' : '☆';
+  star.title = 'Tambah atau hapus favorit';
+
+  star.addEventListener('click', () => {
+    if (favorites.has(app.id)) {
+      favorites.delete(app.id);
+    } else {
+      favorites.add(app.id);
+    }
+
+    saveFavorites();
+    renderAppLists(search.value);
+  });
+
+  wrapper.append(open, star);
+  return wrapper;
+}
+
+function renderAppLists(filter = '') {
+  const query = filter.trim().toLowerCase();
+  const allApps = getAllApps();
+
+  pinned.replaceChildren();
+  androidApps.replaceChildren();
+
+  const favoriteApps = allApps.filter(app =>
+    favorites.has(app.id) &&
+    app.name.toLowerCase().includes(query)
+  );
+
+  if (!favoriteApps.length) {
+    const empty = document.createElement('p');
+    empty.textContent = query ? 'Tidak ada favorit yang cocok.' : 'Belum ada favorit. Tekan ☆ pada aplikasi.';
+    pinned.appendChild(empty);
+  } else {
+    favoriteApps.forEach(app => pinned.appendChild(createAppButton(app)));
+  }
+
+  const filteredApps = allApps.filter(app =>
+    app.name.toLowerCase().includes(query)
+  );
+
+  if (!filteredApps.length) {
+    androidApps.textContent = 'Aplikasi tidak ditemukan.';
+  } else {
+    filteredApps.forEach(app => androidApps.appendChild(createAppButton(app)));
+  }
+}
+
+async function loadAndroidApps() {
+  if (loadingApps) return;
+  loadingApps = true;
+
+  androidApps.textContent = 'Memuat aplikasi Android...';
+
+  try {
+    if (!window.Capacitor?.isNativePlatform?.()) {
+      throw new Error('Fitur ini harus dijalankan melalui APK Android.');
+    }
+
+    const result = await Promise.race([
+      AppBridge.listApps(),
+      new Promise((_, reject) =>
+        setTimeout(() => reject(new Error('Waktu pemuatan habis')), 10000)
+      )
+    ]);
+
+    installedApps = (result.apps || [])
+      .filter(app => app.name && app.packageName)
+      .sort((a, b) => a.name.localeCompare(b.name));
+
+    renderAppLists(search.value);
+
+  } catch (error) {
+    androidApps.textContent = error.message || 'Gagal memuat aplikasi Android.';
+  } finally {
+    loadingApps = false;
+  }
+}
+
+async function launchAndroidApp(packageName) {
+  try {
+    await AppBridge.launchApp({ packageName });
+  } catch (error) {
+    alert('Gagal membuka aplikasi: ' + error);
+  }
+}
+
 function openApp(id) {
-  const app = apps[id];
+  const app = builtInApps[id];
   if (!app) return;
 
   startMenu.classList.add('hidden');
 
   const win = document.createElement('div');
-  const windowId = 'window-' + (++windowCount);
-
   win.className = 'window';
-  win.id = windowId;
+  win.id = 'window-' + (++windowCount);
   win.style.zIndex = ++zIndex;
 
   win.innerHTML = `
     <div class="window-header">
-      <span>${app.name}</span>
+      <span>${app.icon} ${app.name}</span>
       <div>
         <button data-action="minimize">−</button>
         <button data-action="maximize">□</button>
@@ -76,12 +237,16 @@ function openApp(id) {
   windows.appendChild(win);
 
   const task = document.createElement('button');
-  task.textContent = app.name.slice(0, 2);
+  task.textContent = app.icon;
   task.title = app.name;
+
   task.onclick = () => {
-    win.style.display = 'block';
+    if (win.style.display === 'none') {
+      win.style.display = 'block';
+    }
     win.style.zIndex = ++zIndex;
   };
+
   taskItems.appendChild(task);
 
   win.querySelector('[data-action="close"]').onclick = () => {
@@ -116,6 +281,16 @@ function openApp(id) {
     }
   };
 
+  win.addEventListener('pointerdown', () => {
+    win.style.zIndex = ++zIndex;
+  });
+
+  win.querySelectorAll('[data-theme-choice]').forEach(button => {
+    button.addEventListener('click', () => {
+      applyTheme(button.dataset.themeChoice);
+    });
+  });
+
   makeDraggable(win);
 }
 
@@ -127,28 +302,24 @@ function makeDraggable(win) {
   let originalX = 0;
   let originalY = 0;
 
-  bar.addEventListener('pointerdown', e => {
-    if (e.target.closest('button')) return;
+  bar.addEventListener('pointerdown', event => {
+    if (event.target.closest('button')) return;
     if (win.classList.contains('maximized')) return;
 
-    win.style.zIndex = ++zIndex;
-
-    startX = e.clientX;
-    startY = e.clientY;
+    startX = event.clientX;
+    startY = event.clientY;
     originalX = win.offsetLeft;
     originalY = win.offsetTop;
 
-    bar.setPointerCapture(e.pointerId);
+    win.style.zIndex = ++zIndex;
+    bar.setPointerCapture(event.pointerId);
   });
 
-  bar.addEventListener('pointermove', e => {
-    if (!bar.hasPointerCapture(e.pointerId)) return;
+  bar.addEventListener('pointermove', event => {
+    if (!bar.hasPointerCapture(event.pointerId)) return;
 
-    win.style.left =
-      originalX + e.clientX - startX + 'px';
-
-    win.style.top =
-      originalY + e.clientY - startY + 'px';
+    win.style.left = originalX + event.clientX - startX + 'px';
+    win.style.top = originalY + event.clientY - startY + 'px';
   });
 }
 
@@ -160,6 +331,11 @@ document.querySelectorAll('[data-app]').forEach(button => {
 
 document.getElementById('start-button').onclick = () => {
   startMenu.classList.toggle('hidden');
+
+  if (!startMenu.classList.contains('hidden')) {
+    renderAppLists(search.value);
+    search.focus();
+  }
 };
 
 document.getElementById('home-button').onclick = () => {
@@ -170,10 +346,12 @@ document.getElementById('home-button').onclick = () => {
   startMenu.classList.add('hidden');
 };
 
-function updateClock() {
-  const now = new Date();
+search.addEventListener('input', () => {
+  renderAppLists(search.value);
+});
 
-  const time = now.toLocaleTimeString('id-ID', {
+function updateClock() {
+  const time = new Date().toLocaleTimeString('id-ID', {
     hour: '2-digit',
     minute: '2-digit'
   });
@@ -182,125 +360,14 @@ function updateClock() {
   document.getElementById('task-clock').textContent = time;
 }
 
+desktop.style.display = 'block';
+startMenu.classList.add('hidden');
+
+const androidHeading = androidApps.previousElementSibling;
+if (androidHeading) androidHeading.textContent = 'All Applications';
+
 updateClock();
 setInterval(updateClock, 1000);
 
-
-// ANDROID APPLICATION LAUNCHER
-const AppBridge = registerPlugin('AppBridge');
-
-(function initAndroidApps() {
-    if (document.getElementById('android-apps-button')) return;
-
-    const button = document.createElement('button');
-    button.id = 'android-apps-button';
-    button.textContent = '▦ Apps';
-
-    Object.assign(button.style, {
-        position: 'fixed',
-        bottom: '12px',
-        left: '15px',
-        zIndex: '99999',
-        padding: '11px 20px',
-        borderRadius: '12px',
-        border: '1px solid #444',
-        background: '#202638',
-        color: 'white',
-        fontSize: '14px'
-    });
-
-    const panel = document.createElement('div');
-    panel.id = 'android-apps-panel';
-
-    Object.assign(panel.style, {
-        display: 'none',
-        position: 'fixed',
-        left: '15px',
-        bottom: '65px',
-        width: 'min(340px, 88vw)',
-        maxHeight: '65vh',
-        overflowY: 'auto',
-        padding: '15px',
-        borderRadius: '15px',
-        background: '#151b2b',
-        color: 'white',
-        border: '1px solid #46516a',
-        zIndex: '99998',
-        boxShadow: '0 8px 30px #0009'
-    });
-
-    const heading = document.createElement('h3');
-    heading.textContent = 'Installed Android Apps';
-    heading.style.margin = '0 0 12px';
-    panel.appendChild(heading);
-
-    const list = document.createElement('div');
-    list.style.display = 'grid';
-    list.style.gridTemplateColumns = 'repeat(2, minmax(0, 1fr))';
-    list.style.gap = '8px';
-    panel.appendChild(list);
-
-    button.addEventListener('click', async () => {
-        panel.style.display =
-            panel.style.display === 'none' ? 'block' : 'none';
-
-        if (list.dataset.loaded === 'yes') return;
-
-        list.textContent = 'Memuat aplikasi...';
-
-        try {
-            if (!window.Capacitor || !window.Capacitor.isNativePlatform()) {
-                throw new Error('Jalankan melalui APK Android.');
-            }
-
-            const result = await Promise.race([
-                AppBridge.listApps(),
-                new Promise((_, reject) =>
-                    setTimeout(() => reject(new Error('Waktu pemuatan habis')), 8000)
-                )
-            ]);
-            const apps = result.apps || [];
-
-            list.textContent = '';
-
-            apps.sort((a, b) => a.name.localeCompare(b.name));
-
-            for (const app of apps) {
-                const item = document.createElement('button');
-                item.textContent = app.name;
-
-                Object.assign(item.style, {
-                    padding: '12px 7px',
-                    borderRadius: '9px',
-                    border: '1px solid #46516a',
-                    background: '#27334b',
-                    color: 'white',
-                    overflowWrap: 'anywhere'
-                });
-
-                item.addEventListener('click', async () => {
-                    try {
-                        await AppBridge.launchApp({
-                            packageName: app.packageName
-                        });
-                    } catch (error) {
-                        alert('Gagal membuka aplikasi: ' + error);
-                    }
-                });
-
-                list.appendChild(item);
-            }
-
-            if (!apps.length) list.textContent = 'Tidak ada aplikasi ditemukan.';
-            list.dataset.loaded = 'yes';
-
-        } catch (error) {
-            list.textContent =
-                'Gagal memuat aplikasi. Ketuk Apps untuk mencoba lagi.';
-            list.dataset.loaded = 'no';
-        }
-    });
-
-    document.body.appendChild(panel);
-    document.body.appendChild(button);
-})();
+renderAppLists();
+loadAndroidApps();

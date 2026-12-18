@@ -202,3 +202,84 @@ body {
   border: 0;
   border-radius: 8px;
 }
+
+/* WIN11 APP DRAWER */
+.app-entry {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 5px 0;
+  min-width: 0;
+}
+
+.app-open {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+  padding: 11px;
+  border: 1px solid #465778;
+  border-radius: 9px;
+  background: #263650;
+  color: white;
+}
+
+.app-favorite {
+  min-width: 38px;
+  padding: 9px;
+  border: 1px solid #465778;
+  border-radius: 9px;
+  background: #18243a;
+  color: #ffd45c;
+}
+
+#android-apps {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-height: 38vh;
+  overflow-y: auto;
+}
+
+#start-menu h3 {
+  color: white;
+  font-size: 14px;
+  margin-top: 18px;
+}
+
+body[data-theme="light"] {
+  filter: none;
+}
+
+body[data-theme="light"] #start-menu {
+  background: #e8edf7ee;
+  color: #15213b;
+}
+
+body[data-theme="light"] #start-menu h3,
+body[data-theme="light"] #start-menu p {
+  color: #15213b;
+}
+
+body[data-theme="light"] .app-open {
+  background: #d5deef;
+  color: #15213b;
+}
+
+body[data-theme="light"] .app-favorite {
+  background: #e1e8f5;
+  color: #765500;
+}
+
+body[data-theme="default"] {
+  filter: none;
+}
+
+#task-items button {
+  min-width: 40px;
+  height: 40px;
+  border-radius: 9px;
+  color: white;
+  background: #27365a;
+  border: 1px solid #465778;
+}
