@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport"
+ content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#090d18">
+<title>WIN11 Gaming Desktop</title>
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+
+<div id="desktop">
+  <div class="wallpaper"></div>
+
+  <header class="topbar">
+    <span>WIN11 GAMING</span>
+    <span id="clock">00:00</span>
+  </header>
+
+  <main id="icons">
+    <button class="desktop-icon" data-app="explorer">
+      <span>📁</span><small>File Explorer</small>
+    </button>
+    <button class="desktop-icon" data-app="settings">
+      <span>⚙️</span><small>Settings</small>
+    </button>
+    <button class="desktop-icon" data-app="terminal">
+      <span>⌨️</span><small>Terminal</small>
+    </button>
+    <button class="desktop-icon" data-app="about">
+      <span>🎮</span><small>Gaming Hub</small>
+    </button>
+  </main>
+
+  <section id="windows"></section>
+
+  <div id="start-menu" class="hidden">
+    <input id="search" placeholder="Search applications...">
+    <h3>Pinned applications</h3>
+    <div class="pinned">
+      <button data-app="explorer">📁<small>Explorer</small></button>
+      <button data-app="settings">⚙️<small>Settings</small></button>
+      <button data-app="terminal">⌨️<small>Terminal</small></button>
+      <button data-app="about">🎮<small>Gaming Hub</small></button>
+    </div>
+    <h3>Android applications</h3>
+    <div id="android-apps">Memuat aplikasi...</div>
+  </div>
+
+  <nav class="taskbar">
+    <button id="start-button">⊞</button>
+    <button id="home-button">⌂</button>
+    <div id="task-items"></div>
+    <span id="task-clock">00:00</span>
+  </nav>
+</div>
+
+<script type="module" src="./desktop.js"></script>
+</body>
+</html>
