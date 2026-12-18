@@ -4,6 +4,9 @@ const windows = document.getElementById('windows');
 const startMenu = document.getElementById('start-menu');
 const taskItems = document.getElementById('task-items');
 
+document.getElementById('desktop').style.display = 'block';
+startMenu.classList.add('hidden');
+
 let zIndex = 200;
 let windowCount = 0;
 
@@ -246,7 +249,16 @@ const AppBridge = registerPlugin('AppBridge');
         list.textContent = 'Memuat aplikasi...';
 
         try {
-            const result = await AppBridge.listApps();
+            if (!window.Capacitor || !window.Capacitor.isNativePlatform()) {
+                throw new Error('Jalankan melalui APK Android.');
+            }
+
+            const result = await Promise.race([
+                AppBridge.listApps(),
+                new Promise((_, reject) =>
+                    setTimeout(() => reject(new Error('Waktu pemuatan habis')), 8000)
+                )
+            ]);
             const apps = result.apps || [];
 
             list.textContent = '';
@@ -284,7 +296,8 @@ const AppBridge = registerPlugin('AppBridge');
 
         } catch (error) {
             list.textContent =
-                'Fitur ini hanya tersedia setelah dijalankan melalui APK Android.';
+                'Gagal memuat aplikasi. Ketuk Apps untuk mencoba lagi.';
+            list.dataset.loaded = 'no';
         }
     });
 
